@@ -62,6 +62,10 @@ class LivoxLidarCallback {
                                   LivoxLidarAsyncControlResponse *response,
                                   void *client_data);
 
+  static void QueryInternalInfoCallback(livox_status status, uint32_t handle,
+                                  LivoxLidarDiagInternalInfoResponse* response,
+                                  void *client_data);
+
  private:
   static LidarDevice* GetLidarDevice(const uint32_t handle, void* client_data);
 };

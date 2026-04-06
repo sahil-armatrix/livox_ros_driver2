@@ -36,6 +36,9 @@ DriverNode::~DriverNode() {
   exit_signal_.set_value();
   pointclouddata_poll_thread_->join();
   imudata_poll_thread_->join();
+  if (temperature_poll_thread_) {
+    temperature_poll_thread_->join();
+  }
 }
 
 } // namespace livox_ros

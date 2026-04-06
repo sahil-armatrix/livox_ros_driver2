@@ -42,6 +42,12 @@ def generate_launch_description():
         parameters=livox_ros2_params
         )
 
+    livox_tf = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        arguments=['0', '0', '0', '0', '0', '0', 'base_link', 'livox_frame']
+        )
+
     livox_rviz = Node(
             package='rviz2',
             executable='rviz2',
@@ -51,6 +57,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         livox_driver,
+        livox_tf,
         livox_rviz,
         # launch.actions.RegisterEventHandler(
         #     event_handler=launch.event_handlers.OnProcessExit(

@@ -33,6 +33,8 @@
 #include "driver_node.h"
 #include "lddc.h"
 #include "lds_lidar.h"
+#include "call_back/livox_lidar_callback.h"
+#include "livox_lidar_api.h"
 
 using namespace livox_ros;
 
@@ -183,6 +185,7 @@ DriverNode::DriverNode(const rclcpp::NodeOptions & node_options)
 
   pointclouddata_poll_thread_ = std::make_shared<std::thread>(&DriverNode::PointCloudDataPollThread, this);
   imudata_poll_thread_ = std::make_shared<std::thread>(&DriverNode::ImuDataPollThread, this);
+  temperature_poll_thread_ = std::make_shared<std::thread>(&DriverNode::TemperaturePollThread, this);
 }
 
 }  // namespace livox_ros
@@ -210,6 +213,25 @@ void DriverNode::ImuDataPollThread()
   do {
     lddc_ptr_->DistributeImuData();
     status = future_.wait_for(std::chrono::microseconds(0));
+  } while (status == std::future_status::timeout);
+}
+
+void DriverNode::TemperaturePollThread()
+{
+  std::future_status status;
+  // Wait for lidar to connect and start
+  std::this_thread::sleep_for(std::chrono::seconds(5));
+  do {
+    // Query all connected lidars for temperature
+    for (uint8_t i = 0; i < kMaxSourceLidar; ++i) {
+      LidarDevice& lidar = lddc_ptr_->lds_->lidars_[i];
+      if (lidar.lidar_type == kLivoxLidarType && lidar.handle != 0) {
+        QueryLivoxLidarInternalInfo(lidar.handle,
+            LivoxLidarCallback::QueryInternalInfoCallback, nullptr);
+      }
+    }
+    // Poll every 10 seconds
+    status = future_.wait_for(std::chrono::seconds(10));
   } while (status == std::future_status::timeout);
 }
 

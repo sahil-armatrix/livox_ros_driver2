@@ -27,6 +27,10 @@
 #include <string>
 #include <thread>
 #include <iostream>
+#include <fstream>
+#include <chrono>
+#include <cstring>
+#include <iomanip>
 
 namespace livox_ros {
 
@@ -312,6 +316,80 @@ void LivoxLidarCallback::EnableLivoxLidarImuDataCallback(livox_status status, ui
   } else {
     std::cout << "failed to enable Livox Lidar imu, ip: " << IpNumToString(handle) << std::endl;
   }
+}
+
+void LivoxLidarCallback::QueryInternalInfoCallback(livox_status status, uint32_t handle,
+                                                    LivoxLidarDiagInternalInfoResponse* response,
+                                                    void *client_data) {
+  if (status != kLivoxLidarStatusSuccess || response == nullptr) {
+    std::cout << "failed to query internal info, handle: " << handle << std::endl;
+    return;
+  }
+
+  // Parse key-value pairs from the response data
+  uint16_t param_num = response->param_num;
+  uint8_t* data = response->data;
+  uint16_t offset = 0;
+
+  int32_t core_temp = 0;
+  int32_t env_temp = 0;
+  bool got_core = false;
+  bool got_env = false;
+
+  for (uint16_t i = 0; i < param_num; ++i) {
+    uint16_t key = 0;
+    std::memcpy(&key, &data[offset], sizeof(uint16_t));
+    offset += sizeof(uint16_t);
+
+    uint16_t val_len = 0;
+    std::memcpy(&val_len, &data[offset], sizeof(uint16_t));
+    offset += sizeof(uint16_t);
+
+    if (key == static_cast<uint16_t>(kKeyCoreTemp)) {
+      std::memcpy(&core_temp, &data[offset], sizeof(int32_t));
+      got_core = true;
+    } else if (key == static_cast<uint16_t>(kKeyEnvironmentTemp)) {
+      std::memcpy(&env_temp, &data[offset], sizeof(int32_t));
+      got_env = true;
+    }
+
+    offset += val_len;
+  }
+
+  // Log to CSV file
+  auto now = std::chrono::system_clock::now();
+  auto time_t_now = std::chrono::system_clock::to_time_t(now);
+  auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+      now.time_since_epoch()) % 1000;
+
+  char time_buf[64];
+  std::strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", std::localtime(&time_t_now));
+
+  std::string log_path = "/tmp/livox_temperature_log.csv";
+  bool file_exists = std::ifstream(log_path).good();
+
+  std::ofstream log_file(log_path, std::ios::app);
+  if (!file_exists) {
+    log_file << "timestamp,ip,core_temp_C,environment_temp_C" << std::endl;
+  }
+
+  // Temperature is reported in 0.01°C units
+  auto fmt_temp = [](int32_t raw) {
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "%.2f", raw / 100.0);
+    return std::string(buf);
+  };
+
+  log_file << time_buf << "." << std::setfill('0') << std::setw(3) << ms.count()
+           << "," << IpNumToString(handle)
+           << "," << (got_core ? fmt_temp(core_temp) : "N/A")
+           << "," << (got_env ? fmt_temp(env_temp) : "N/A")
+           << std::endl;
+
+  std::cout << "[TempLog] " << time_buf << " | ip: " << IpNumToString(handle)
+            << " | core: " << (got_core ? fmt_temp(core_temp) : "N/A") << "°C"
+            << " | env: " << (got_env ? fmt_temp(env_temp) : "N/A") << "°C"
+            << std::endl;
 }
 
 LidarDevice* LivoxLidarCallback::GetLidarDevice(const uint32_t handle, void* client_data) {
